@@ -23,6 +23,7 @@ Four rounds. In the first two a host and a joiner meet on the start screen:
      its eyes must show inside its outline. Turned away, the star on its back must show. Without the depth buffer the
      body's parts drawn later cover both. This check needs ImageMagick's import, and skips without it.
    - A virtual controller's Z (WEEMITT_VIRTUAL_AXIS, the left trigger) takes letters away on the NAME bar.
+   - A virtual controller that is plugged in while the start screen shows is taken, also after it was pulled out.
    - In a game alone, with the Escape menu open, the game goes on and a game key moves the glove (--trace-updates
      prints its place).
    - A joiner chooses another glove model during the game, through the lobby: it reaches the host, and the games
@@ -445,6 +446,31 @@ def menu_open_play(args, work, display):
     return ok
 
 
+def late_controller(args, work, display):
+    """A controller that is plugged in while the start screen shows is taken (WEEMITT_VIRTUAL_LATE). One that is
+    pulled out there and plugged in again is taken again (WEEMITT_VIRTUAL_UNPLUG)."""
+    ok = True
+    using = r'using "Virtual Controller" as a game controller'
+    one = Program(args, work, "four-late-pad", display, {"WEEMITT_VIRTUAL_PADS": "1", "WEEMITT_VIRTUAL_LATE": "15000"},
+                  [])
+    try:
+        page = one.wait_for(r"start screen page: MAIN", 120)
+        found = one.wait_for(using, 60)
+        ok &= check(page is not None and found is not None and found.start() > page.start(),
+                    "a controller plugged in on the start screen is taken")
+    finally:
+        one.stop()
+    one = Program(args, work, "four-replug-pad", display,
+                  {"WEEMITT_VIRTUAL_PADS": "2", "WEEMITT_VIRTUAL_UNPLUG": "15000:18000"}, [])
+    try:
+        again = one.wait_for(r"start screen page: MAIN(.|\n)*joystick removed \(instance \d+\): Virtual Controller"
+                             r"(.|\n)*" + using, 120)
+        ok &= check(again is not None, "a controller pulled out on the start screen and plugged in again is taken")
+    finally:
+        one.stop()
+    return ok
+
+
 def start_closes_menu(args, work, display):
     """The controller's Start closes the Escape menu, and that press doesn't pause the game. A virtual controller
     holds Start at window frame 1500 for 30 frames (WEEMITT_VIRTUAL_PLAN), well after Escape opened the menu. Alone
@@ -599,6 +625,7 @@ def round_four(args, work, display):
     ok &= controller_erase(args, work, display)
     ok &= menu_open_play(args, work, display)
     ok &= start_closes_menu(args, work, display)
+    ok &= late_controller(args, work, display)
     return ok
 
 

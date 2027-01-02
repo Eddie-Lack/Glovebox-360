@@ -1087,6 +1087,66 @@ static void open_pad2(void) {
     }
 }
 
+/* A device came or went. Every loop that takes SDL's events gives them here: the game's, the start screen's and the
+   wait for a game's players. */
+static void device_event(const SDL_Event *e) {
+    if (getenv("WEEMITT_DEVICE_EVENTS_OFF") != NULL) {
+        return;
+    }
+    if (e->type == SDL_JOYDEVICEADDED) {
+        log_device(e->jdevice.which, "joystick found:");
+        open_pad();
+        pad2Dirty = 1;
+    } else if (e->type == SDL_CONTROLLERDEVICEADDED) {
+        open_pad();
+        pad2Dirty = 1;
+    } else if (e->type == SDL_JOYDEVICEREMOVED) {
+        int mine = (joy != NULL && e->jdevice.which == SDL_JoystickInstanceID(joy))
+                   || (pad != NULL && e->jdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)));
+
+        plog_printf("weemitt: joystick removed (instance %d)%s%s", (int)e->jdevice.which, mine ? ": " : "",
+                    mine ? deviceName : "");
+        if (joy != NULL && e->jdevice.which == SDL_JoystickInstanceID(joy)) {
+            SDL_JoystickClose(joy);
+            joy = NULL;
+            open_pad();
+        } else if (pad != NULL && e->jdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) {
+            SDL_GameControllerClose(pad);
+            pad = NULL;
+            open_pad();
+        }
+        pad2Dirty = 1;
+    }
+}
+
+static void make_virtual_pads(void);
+static void close_virtual_pads(void);
+
+/* Looks for every device again, as at the program's start: SDL's joystick layer starts over, so a device that SDL
+   never told the program about is found too. */
+void port_rescan_devices(void) {
+    close_pad2();
+    if (pad != NULL) {
+        SDL_GameControllerClose(pad);
+        pad = NULL;
+    }
+    if (joy != NULL) {
+        SDL_JoystickClose(joy);
+        joy = NULL;
+    }
+    close_virtual_pads();
+    SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
+        plog_printf("weemitt: cannot start SDL's joysticks again: %s", SDL_GetError());
+        return;
+    }
+    load_pad_mappings();
+    make_virtual_pads();
+    open_pad();
+    pad2Dirty = 1;
+    plog_printf("weemitt: looked for controllers again: %d found", SDL_NumJoysticks());
+}
+
 int port_debug_device(char *name, int size) {
     snprintf(name, size, "%s", pad2 != NULL || joy2 != NULL ? deviceName2 : "");
     return pad2 != NULL ? PORT_DEVICE_CONTROLLER : joy2 != NULL ? PORT_DEVICE_JOYSTICK : PORT_DEVICE_NONE;
@@ -1378,11 +1438,13 @@ void g64_title_begin(const Settings *st) {
    controller: the start screen reads the keys and the pad itself. Then draws the newest frame into the window. */
 /* g64coopdx: while a game from the command line waits for its players (netplay_connect). The window's close button
    and Ctrl+C (both an SDL_QUIT) give up the wait. */
+void port_note_device(const SDL_Event *e);
 static int connect_wait(void) {
     SDL_Event e;
     int quit = 0;
 
     while (SDL_PollEvent(&e)) {
+        port_note_device(&e);
         quit |= e.type == SDL_QUIT;
     }
     return quit;
@@ -1725,12 +1787,63 @@ static SDL_Joystick *virtualPads[2];
 static int virtualPress[4] = {-1, 0, 0, 0};
 static int virtualAxis[10] = {-1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-static void make_virtual_pads(void) {
-    const char *n = getenv("WEEMITT_VIRTUAL_PADS");
-    const char *press = getenv("WEEMITT_VIRTUAL_PRESS");
+static void close_virtual_pads(void) {
     int i;
 
+    for (i = 0; i < 2; i++) {
+        if (virtualPads[i] != NULL) {
+            SDL_JoystickClose(virtualPads[i]);
+            virtualPads[i] = NULL;
+        }
+    }
+}
+
+static void attach_virtual_pads(void) {
+    const char *n = getenv("WEEMITT_VIRTUAL_PADS");
+    int i;
+
+    for (i = 0; n != NULL && i < atoi(n) && i < 2; i++) {
+        int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
+                                              SDL_CONTROLLER_BUTTON_MAX, 0);
+
+        if (index >= 0) {
+            virtualPads[i] = SDL_JoystickOpen(index);
+        }
+    }
+}
+
+/* Test options for a controller that comes and goes. WEEMITT_VIRTUAL_LATE=MS plugs the virtual controllers in MS
+   milliseconds after the program's start. WEEMITT_VIRTUAL_UNPLUG=MS[:MS] pulls them out at the first time and plugs
+   them in again at the second. WEEMITT_DEVICE_EVENTS_OFF=1 makes the program miss SDL's notices of both. */
+static int virtualPlugged;
+
+static Uint32 virtual_plug_timer(Uint32 interval, void *param) {
+    (void)interval;
+    SDL_LockJoysticks();
+    if (param != NULL) {
+        virtualPlugged = 1;
+        attach_virtual_pads();
+    } else {
+        int i;
+
+        virtualPlugged = 0;
+        close_virtual_pads();
+        for (i = SDL_NumJoysticks() - 1; i >= 0; i--) {
+            if (SDL_JoystickIsVirtual(i)) {
+                SDL_JoystickDetachVirtual(i);
+            }
+        }
+    }
+    SDL_UnlockJoysticks();
+    return 0;
+}
+
+static void make_virtual_pads(void) {
+    static int timers;
+    const char *press = getenv("WEEMITT_VIRTUAL_PRESS");
     const char *axis = getenv("WEEMITT_VIRTUAL_AXIS");
+    const char *late = getenv("WEEMITT_VIRTUAL_LATE");
+    const char *unplug = getenv("WEEMITT_VIRTUAL_UNPLUG");
 
     if (press != NULL) {
         sscanf(press, "%d:%d:%d:%d", &virtualPress[0], &virtualPress[1], &virtualPress[2], &virtualPress[3]);
@@ -1740,13 +1853,26 @@ static void make_virtual_pads(void) {
                &virtualAxis[3], &virtualAxis[4], &virtualAxis[5], &virtualAxis[6], &virtualAxis[7], &virtualAxis[8],
                &virtualAxis[9]);
     }
-    for (i = 0; n != NULL && i < atoi(n) && i < 2; i++) {
-        int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
-                                              SDL_CONTROLLER_BUTTON_MAX, 0);
+    if (!timers) {
+        int out = 0, in = 0;
 
-        if (index >= 0) {
-            virtualPads[i] = SDL_JoystickOpen(index);
+        timers = 1;
+        virtualPlugged = late == NULL;
+        if (late != NULL || unplug != NULL) {
+            SDL_InitSubSystem(SDL_INIT_TIMER);
         }
+        if (late != NULL) {
+            SDL_AddTimer((Uint32)atoi(late), virtual_plug_timer, &virtualPlugged);
+        }
+        if (unplug != NULL && sscanf(unplug, "%d:%d", &out, &in) >= 1) {
+            SDL_AddTimer((Uint32)out, virtual_plug_timer, NULL);
+            if (in > out) {
+                SDL_AddTimer((Uint32)in, virtual_plug_timer, &virtualPlugged);
+            }
+        }
+    }
+    if (virtualPlugged) {
+        attach_virtual_pads();
     }
 }
 
@@ -4105,6 +4231,7 @@ void G64SetInputLabels(const char *(*fn)(int input));
 int port_pad_last(void) { return lastDevice == DEVICE_CONTROLLER || (lastDevice == DEVICE_N64 && joy != NULL); }
 
 void port_note_device(const SDL_Event *e) {
+    device_event(e);
     if (e->type == SDL_KEYDOWN && !e->key.repeat)
         lastDevice = DEVICE_KEYBOARD;
     else if (e->type == SDL_CONTROLLERBUTTONDOWN
@@ -5090,9 +5217,6 @@ menu_again:
         inject_step_test(windowTicks, &settings);
         while (SDL_PollEvent(&e)) {
             /* Every event goes through input_event_buttons, which follows the axes and hats. */
-            if (e.type == SDL_JOYDEVICEADDED || e.type == SDL_JOYDEVICEREMOVED || e.type == SDL_CONTROLLERDEVICEADDED) {
-                pad2Dirty = 1;
-            }
             /* Alt+Enter switches full screen: its Return does not reach the game. */
             int altEnter = e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER)
                            && (e.key.keysym.mod & KMOD_ALT);
@@ -5171,26 +5295,6 @@ menu_again:
                 port_set_fullscreen(!port_fullscreen());
             } else if (altEnter && !e.key.repeat) {
                 port_set_fullscreen(!port_fullscreen());
-            } else if (e.type == SDL_JOYDEVICEADDED) {
-                log_device(e.jdevice.which, "joystick found:");
-                open_pad();
-            } else if (e.type == SDL_CONTROLLERDEVICEADDED) {
-                open_pad();
-            } else if (e.type == SDL_JOYDEVICEREMOVED) {
-                int mine = (joy != NULL && e.jdevice.which == SDL_JoystickInstanceID(joy))
-                           || (pad != NULL && e.jdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)));
-
-                plog_printf("weemitt: joystick removed (instance %d)%s%s", (int)e.jdevice.which, mine ? ": " : "",
-                            mine ? deviceName : "");
-                if (joy != NULL && e.jdevice.which == SDL_JoystickInstanceID(joy)) {
-                    SDL_JoystickClose(joy);
-                    joy = NULL;
-                    open_pad();
-                } else if (pad != NULL && e.jdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) {
-                    SDL_GameControllerClose(pad);
-                    pad = NULL;
-                    open_pad();
-                }
             }
         }
         /* g64coopdx: the window holds the mouse while the game is played (hold_mouse). */

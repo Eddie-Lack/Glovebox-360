@@ -897,6 +897,10 @@ void controls_window() {
                 ImGui::Text("Device: %s", devName);
                 ImGui::Text("Type: %s", joy ? "Joystick (no SDL mapping)" : "Game controller");
             }
+            if (ImGui::Button("Rescan")) {
+                port_rescan_devices();
+                rebindInput = -1;
+            }
             if (confirm_button("Reset to defaults##pad",
                                "Put every controller binding, the dead zone and the full tilt back as they were?",
                                "Reset the controller")) {
