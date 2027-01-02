@@ -43,6 +43,8 @@ enum {
     /* The randomizer: a new roll in each level, from the session's seed. */
     G64C_RANDOM_BALLS,
     G64C_RANDOM_ENEMIES,
+    /* Snow, snowfall and iced water in every level (g64xmas.c). A basic option. */
+    G64C_CHRISTMAS,
     G64C_COUNT
 };
 
@@ -94,6 +96,7 @@ static const g64_custom_def g64CustomDefs[G64C_COUNT] = {
     {"spell", "SPELL", 0, 5, 1, 0, 0, "NONE|HERCULES|SPEED|FROG|BOOMERANG|VANISH", 1},
     {"random_balls", "RANDOM BALLS", 0, 1, 1, 0, 0, "OFF|ON", 1},
     {"random_enemies", "RANDOM ENEMIES", 0, 1, 1, 0, 0, "OFF|ON", 1},
+    {"christmas", "CHRISTMAS", 0, 1, 1, 0, 0, "OFF|ON", 0},
 };
 
 /* A value kept within option i's range and on its steps from min. An option that doesn't exist gives 0. */

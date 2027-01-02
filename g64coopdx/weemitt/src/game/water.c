@@ -20,6 +20,7 @@ PORT_C_BEGIN
 #include "delta.h"
 #include "porthooks.h"
 #include "g64players.h"
+#include "g64xmas.h"
 
 extern PTR32(Texture) rippleTex;
 extern PTR32(Texture) wakeTex;
@@ -379,6 +380,7 @@ void UpdateWater(void) {
             if (ptr->actor != NULL) {
                 ptr->actor->pos.y -= waterLevel;
             }
+            G64XmasIceMoved(ptr, waterLevel);
         }
         for (aPtr = actorList.head.next; aPtr != &actorList.head; aPtr = aPtr->next) {
             /* g64coopdx: a proxy only shows another player, who is checked below. */
@@ -625,6 +627,9 @@ void CheckCameraForWater(void) {
 s32 CheckActorForWater(Actor *aPtr, Water *ptr, s32 wake) {
     s32 inWater = FALSE;
 
+    if (G64XmasIced(ptr, aPtr)) {
+        return aPtr->state && aPtr->state->waterState;
+    }
     if (IsPointWithinBoxPlusHeight(&ptr->box, &aPtr->pos, aPtr->radius)) {
         if (aPtr == &hand && hand.state->mode == HAND_JOINED) {
             return FALSE;

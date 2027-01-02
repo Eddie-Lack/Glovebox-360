@@ -1019,6 +1019,8 @@ enum {
     R_STUDIO,
     /* SETTINGS's APPEARANCE, and the start screen's menu style there (g64title.h). */
     R_APPEARANCE_PAGE, R_MENU_STYLE,
+    /* APPEARANCE's CHRISTMAS: the custom option of every game this player starts (g64xmas.h). */
+    R_CHRISTMAS,
     /* Solo's console options (docs/console-faithful.md, milestone 2). Each one's console value comes first. */
     R_CONSOLE_SHORT_TAPS, R_CONSOLE_STICK, R_CONSOLE_BLEND, R_CONSOLE_SOUND, R_CONSOLE_PICTURE,
     /* Glod's tournament. */
@@ -1201,6 +1203,10 @@ static int setting_row(int list, int id, G64SettingRow *r) {
         r->label = "PAUSE MENU";
         snprintf(v, n, "%s", g64_pause_style_name(port_setting(PORT_SET_PAUSE_STYLE)));
         return 1;
+    case R_CHRISTMAS:
+        r->label = "CHRISTMAS";
+        snprintf(v, n, "%s", port_setting(PORT_SET_CHRISTMAS) ? "ON" : "OFF");
+        return 1;
     case R_MENU_STYLE: {
         static const char *const names[G64_TITLE_STYLES] = {"GLOVER", "LIST", "BANDS", "TILES", "WHEEL"};
         r->label = "MENU STYLE";
@@ -1308,7 +1314,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
     /* The pause menu's Player has the player's own settings; how the glove and the ball look is in Appearance. */
     static const int player[] = {R_NAME, R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_TAGS, R_SCOREBUG};
     static const int titlePlayer[] = {R_NAME, R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
-    static const int titleAppearance[] = {R_MENU_STYLE, R_PAUSE_STYLE};
+    static const int titleAppearance[] = {R_MENU_STYLE, R_PAUSE_STYLE, R_CHRISTMAS};
     static const int appearancePause[] = {R_PAUSE_STYLE};
     static const int appearanceLook[] = {R_GLOVE_MODEL, R_BALL_MODEL, R_COLORS, R_GLOVE, R_BALL};
     static const int titleCamera[] = {R_SENSITIVITY, R_FREE_CAMERA, R_INVERT_Y, R_VR, R_VR_TURN, R_VR_SCALE};
@@ -1333,7 +1339,7 @@ int g64_settings_rows(int list, G64SettingRow *rows, int max) {
         /* Appearance (G64_SETTINGS_APPEARANCE) holds lists, not rows: the pause menu shows its two lists. */
         {graphics, 8}, {audio, 5}, {controls, 4}, {player, 6}, {NULL, 0}, {titlePlayer, 6}, {titleCamera, 6},
         {titleOnline, 3}, {titleSolo, 13}, {appearancePause, 1}, {appearanceLook, 5}, {titleSoloGame, 13},
-        {titleSoloCheats, 5}, {titleConsole, 5}, {titleAppearance, 2},
+        {titleSoloCheats, 5}, {titleConsole, 5}, {titleAppearance, 3},
     };
     static_assert(G64_SETTINGS_TITLE_SOLO == 8 && G64_SETTINGS_APPEARANCE_LOOK == 10 &&
                       G64_SETTINGS_TITLE_SOLO_CHEATS == 12 && G64_SETTINGS_TITLE_CONSOLE == 13 &&
@@ -1423,6 +1429,9 @@ void g64_setting_change(int id, int change) {
     case R_PAUSE_STYLE:
         port_set_setting(PORT_SET_PAUSE_STYLE, (port_setting(PORT_SET_PAUSE_STYLE) + change + G64_PAUSE_STYLES) %
                                                    G64_PAUSE_STYLES);
+        break;
+    case R_CHRISTMAS:
+        port_set_setting(PORT_SET_CHRISTMAS, !port_setting(PORT_SET_CHRISTMAS));
         break;
     case R_MENU_STYLE:
         port_set_setting(PORT_SET_MENU_STYLE, (port_setting(PORT_SET_MENU_STYLE) + change + G64_TITLE_STYLES) %
@@ -1547,7 +1556,7 @@ void g64_setting_open(int id) {
 static int setting_owned(int id) {
     return (id >= R_NAME && id <= R_TAGS) || (id >= R_SCOREBUG && id <= R_SOLO_SKIP_BOOT) || id == R_AP_INTRO ||
            id == R_AP_TIP || (id >= R_CONSOLE_SHORT_TAPS && id <= R_CONSOLE_PICTURE) || id == R_UPDATE_CHECK ||
-           id == R_MENU_STYLE;
+           id == R_MENU_STYLE || id == R_CHRISTMAS;
 }
 
 /* The pack's levels (PAGE_PACK_LEVELS): the page they were opened from, PAGE_MOD or PAGE_LOAD. */

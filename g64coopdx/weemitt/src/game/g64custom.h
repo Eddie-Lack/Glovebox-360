@@ -45,6 +45,7 @@ s32 G64CustomEnemyLook(void);
 s32 G64CustomBallForms(void);
 s32 G64CustomPowerBall(void);
 s32 G64CustomFirstPerson(void);
+s32 G64CustomChristmas(void);
 
 /* Once a frame, after the script's frame (g64players.c): One Hit, Keep ball, the cheats and the spell. */
 void G64CustomFrame(void);

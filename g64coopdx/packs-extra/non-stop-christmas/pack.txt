@@ -1,5 +1,0 @@
-format=1
-name=Non-stop (Christmas)
-start=8
-nonstop=wayroom
-api=4

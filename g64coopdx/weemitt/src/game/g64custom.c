@@ -243,6 +243,10 @@ s32 G64CustomMirror(void) {
     return get(G64C_MIRROR);
 }
 
+s32 G64CustomChristmas(void) {
+    return get(G64C_CHRISTMAS);
+}
+
 s32 G64CustomGloveLook(void) {
     static const s8 kinds[8] = {0,
                                 G64_CHAOS_VIEW_TINY_GLOVES,

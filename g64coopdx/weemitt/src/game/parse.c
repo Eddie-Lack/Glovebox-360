@@ -102,6 +102,9 @@ void G64Unplayable(const char *what);
 void G64ForgeLevelStart(void);
 void G64ForgeParseAt(s32 at);
 void G64ForgeParsed(void);
+void G64XmasParsed(void);
+s32 G64XmasIce(Actor *actor);
+s32 G64XmasIceAdd(Actor *actor);
 void G64ForgeEnemyMade(s32 index);
 /* g64coopdx: 1 when an object's instance is there, has a mesh, and each of its sprites has a texture. The parser
    used what the lookup gave without a test; a level file that names an object the level's banks don't hold made
@@ -716,10 +719,11 @@ void ParseLandscapeFile(s32 num) {
             if (actor->inst->obj->mesh->numFaces > 0) {
                 actor->faces = (CollFace *)JallocAlloc(actor->inst->obj->mesh->numFaces * sizeof(CollFace), 1, "Obj_Planes");
                 actor->radius = InitPlanes(actor->inst->obj->mesh, &actor->pos, actor->faces, &actor->scale,
-                                           &actor->rotQuat, actor->type == LANDSCAPE_ACTOR && !(actor->flags & 4));
+                                           &actor->rotQuat,
+                                           (actor->type == LANDSCAPE_ACTOR && !(actor->flags & 4)) || G64XmasIce(actor));
                 if (actor->type == LANDSCAPE_ACTOR) {
                     SetActorTerrain(actor, actor->lifeTimer);
-                } else {
+                } else if (!G64XmasIceAdd(actor)) {
                     JallocFree(&actor->faces);
                 }
             } else {
@@ -771,6 +775,8 @@ void ParseLandscapeFile(s32 num) {
     for (tip = tipList.head.next; tip != &tipList.head; tip = tip->next) {
         tip->altitude = Altitude(&tip->pos, PORT_OUT(Vec3, &tip->normal), &platform, 0);
     }
+    /* g64coopdx: the custom option CHRISTMAS puts snow on the ground (g64xmas.c). */
+    G64XmasParsed();
     /* g64coopdx: the Forge notes how many blocks the level's file took. */
     G64ForgeParsed();
 }

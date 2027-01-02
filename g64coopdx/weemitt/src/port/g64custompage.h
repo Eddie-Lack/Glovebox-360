@@ -52,7 +52,7 @@ static void custom_load(void) {
         else if (!strcmp(line, "nonstop"))
             snprintf(customNonstop, sizeof customNonstop, "%s", eq);
         for (i = 0; i < G64C_COUNT; i++)
-            if (!strcmp(line, g64CustomDefs[i].key))
+            if (i != G64C_CHRISTMAS && !strcmp(line, g64CustomDefs[i].key))
                 customValue[i] = (short)g64_custom_clamp(i, atoi(eq));
     }
     fclose(f);
@@ -87,9 +87,12 @@ static int custom_nonstop_now(void) {
 }
 
 /* 1 when Non-stop pack ns (-1: none) has an option of its own for custom option i. The pack's row is then the only one
-   on the page, and the custom option plays at its default. */
+   on the page, and the custom option plays at its default. CHRISTMAS is never on the page: SETTINGS has its toggle,
+   and the start adds it (netplay_set_christmas). */
 static int custom_pack_has(int ns, int i) {
     int k;
+    if (i == G64C_CHRISTMAS)
+        return 1;
     for (k = 0; ns >= 0 && k < G64_PACK_OPTIONS; k++)
         if (packList[ns].opts[k].set && !strcmp(packList[ns].opts[k].label, g64CustomDefs[i].label))
             return 1;
@@ -151,7 +154,8 @@ static void custom_save(void) {
     if (!f)
         return;
     for (i = 0; i < G64C_COUNT; i++)
-        fprintf(f, "%s=%d\n", g64CustomDefs[i].key, customValue[i]);
+        if (i != G64C_CHRISTMAS)
+            fprintf(f, "%s=%d\n", g64CustomDefs[i].key, customValue[i]);
     fprintf(f, "advanced=%d\nnonstop=%s\n", customAdvanced, customNonstop);
     fclose(f);
 }

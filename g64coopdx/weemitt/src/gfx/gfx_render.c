@@ -88,7 +88,9 @@ typedef struct Uniforms {
 typedef struct Program {
     ProgramKey key;
     GLuint id;
-    GLint locTexA, locTexB, locTexC, locPrim, locEnv, locFog, locBlend, locMisc;
+    GLint locTexA, locTexB, locTexC, locPrim, locEnv, locFog, locBlend, locMisc, locThin, locThinN;
+    float thin[48 * 4]; /* g64coopdx: the thin ice as this program has it (gfx_render_thin) */
+    int thinN;
     Uniforms current;
     int currentValid;
 } Program;
@@ -166,6 +168,9 @@ static struct {
         int depthTest, depthCompare, depthWrite, decal, blend, dstFactor, scissorOn;
         GLint scissor[4];
     } gl;
+    /* g64coopdx: the frame's thin ice (gfx_render_thin): x, z, radius and 0 each. */
+    float thin[48 * 4];
+    int thinN;
 } R;
 
 /* ---- Growing arrays. */
@@ -222,12 +227,15 @@ static const char VERTEX_SHADER[] =
     "layout(location = 0) in vec4 aPos;\n"
     "layout(location = 1) in vec4 aShade;\n"
     "layout(location = 2) in vec2 aTex;\n"
+    "layout(location = 3) in vec4 aWinter;\n"
     "out vec4 vShadeW;\n"
     "out vec2 vTexP;\n"
     "out vec2 vTexAW;\n"
     "out float vW;\n"
+    "out vec4 vWinter;\n"
     "void main() {\n"
     "    gl_Position = aPos;\n"
+    "    vWinter = aWinter;\n"
     "    vShadeW = aShade * aPos.w;\n"
     "    vTexP = aTex;\n"
     "    vTexAW = aTex * aPos.w;\n"
@@ -247,6 +255,7 @@ static const char FRAGMENT_HEAD[] =
     "in vec2 vTexP;\n"
     "in vec2 vTexAW;\n"
     "in float vW;\n"
+    "in vec4 vWinter;\n"
     "uniform sampler2D uTex0;\n"
     "uniform sampler2D uTex1;\n"
     "uniform vec4 uTexA[2];\n"
@@ -257,6 +266,8 @@ static const char FRAGMENT_HEAD[] =
     "uniform vec4 uFog;\n"
     "uniform vec4 uBlend;\n"
     "uniform vec4 uMisc;\n"
+    "uniform vec4 uThin[48];\n"
+    "uniform int uThinN;\n"
     "layout(location = 0) out vec4 fragColor;\n"
     "\n"
     "int wrapIndex(int i, int period, int flags) {\n"
@@ -471,6 +482,44 @@ static void make_fragment_shader(Str *s, const ProgramKey *k) {
             break;
     }
     put(s, "    c = clamp(c, 0.0, 1.0);\n");
+    /* g64coopdx: the custom option CHRISTMAS (GfxVertex). Snow keeps the shade's light and a little of the surface's
+       own pattern. Ice keeps the water's pattern under a pale blue. */
+    put(s, "    if (vWinter.x > 0.0 || vWinter.y > 0.0) {\n");
+    put(s, "        float own = dot(c.rgb, vec3(0.3, 0.59, 0.11));\n");
+    put(s, "        float light = clamp(dot(shade.rgb, vec3(0.5)), 0.0, 1.0);\n");
+    put(s, "        vec3 snow = mix(vec3(0.68, 0.77, 0.94), vec3(0.98, 0.99, 1.0), light) + (own - 0.5) * 0.10;\n");
+    put(s, "        c.rgb = mix(c.rgb, clamp(snow, 0.0, 1.0), vWinter.x * 0.93);\n");
+    put(s, "    }\n");
+    /* Ice keeps a little of the water's pattern under a pale blue. A thin section (uThin: x, z, radius) is darker
+       and cracked. A broken one (a negative radius) shows the water, with a pale rim. */
+    put(s, "    if (vWinter.y > 0.0) {\n");
+    put(s, "        float own = dot(c.rgb, vec3(0.3, 0.59, 0.11));\n");
+    put(s, "        float thin = 0.0;\n");
+    put(s, "        float hole = 0.0;\n");
+    put(s, "        float rim = 0.0;\n");
+    put(s, "        for (int i = 0; i < 48; i++) {\n");
+    put(s, "            if (i >= uThinN) break;\n");
+    put(s, "            float r = abs(uThin[i].z);\n");
+    put(s, "            float d = distance(vWinter.zw, uThin[i].xy);\n");
+    put(s, "            float in1 = 1.0 - smoothstep(r - 1.5, r, d);\n");
+    put(s, "            if (uThin[i].z < 0.0) {\n");
+    put(s, "                hole = max(hole, in1);\n");
+    put(s, "                rim = max(rim, 1.0 - smoothstep(0.0, 3.0, abs(d - r)));\n");
+    put(s, "            } else {\n");
+    put(s, "                thin = max(thin, in1);\n");
+    put(s, "            }\n");
+    put(s, "        }\n");
+    put(s, "        vec2 p = vWinter.zw * 0.11;\n");
+    put(s, "        float crack = smoothstep(0.975, 1.0, abs(sin(p.x * 1.7 + 2.3 * sin(p.y * 0.9))))\n");
+    put(s, "                      + smoothstep(0.975, 1.0, abs(sin(p.y * 1.3 + 2.9 * sin(p.x * 0.7 + 1.0))));\n");
+    put(s, "        vec3 ice = vec3(0.74, 0.88, 0.99) * (0.80 + 0.28 * own);\n");
+    put(s, "        vec3 thinIce = vec3(0.42, 0.62, 0.84) * (0.85 + 0.25 * own) + vec3(0.5) * min(crack, 1.0);\n");
+    put(s, "        ice = mix(ice, thinIce, thin);\n");
+    put(s, "        float w = mix(0.78, 0.62, thin) * (1.0 - hole);\n");
+    put(s, "        c.rgb = mix(c.rgb, clamp(ice, 0.0, 1.0), vWinter.y * w);\n");
+    put(s, "        c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0), vWinter.y * rim * 0.8);\n");
+    put(s, "        c.a = mix(c.a, 1.0, vWinter.y * 0.6 * (1.0 - hole));\n");
+    put(s, "    }\n");
     if (k->mode != MODE_2CYCLE) {
         put(s, "    float acAlpha = c.a;\n");
     }
@@ -627,6 +676,9 @@ static Program *get_program(const ProgramKey *key) {
     p->locFog = glGetUniformLocation(p->id, "uFog");
     p->locBlend = glGetUniformLocation(p->id, "uBlend");
     p->locMisc = glGetUniformLocation(p->id, "uMisc");
+    p->locThin = glGetUniformLocation(p->id, "uThin");
+    p->locThinN = glGetUniformLocation(p->id, "uThinN");
+    p->thinN = 0;
     R.gl.prog = NULL;
     gfxStats.programs++;
     return p;
@@ -1019,9 +1071,20 @@ void gfx_render_begin(int width, int height, float wide) {
     R.hold = 0;
     R.backCmdCount = R.backStateCount = R.backVertCount = 0;
     R.seed = (float)(((int)R.seed + 1) & 1023);
+    R.thinN = 0;
     memset(&gfxStats, 0, sizeof(gfxStats));
     gfx_clear_color(black);
     gfx_clear_depth();
+}
+
+void gfx_render_thin(float x, float z, float r) {
+    if (R.thinN < 48) {
+        R.thin[R.thinN * 4] = x;
+        R.thin[R.thinN * 4 + 1] = z;
+        R.thin[R.thinN * 4 + 2] = r;
+        R.thin[R.thinN * 4 + 3] = 0.0f;
+        R.thinN++;
+    }
 }
 
 /* ---- Playing the frame. */
@@ -1032,6 +1095,15 @@ static void set_uniforms(Program *p, const Uniforms *u) {
     GLint c[8];
     int i;
 
+    if (p->locThinN >= 0
+        && (p->thinN != R.thinN || memcmp(p->thin, R.thin, (size_t)R.thinN * 4 * sizeof(float)) != 0)) {
+        memcpy(p->thin, R.thin, (size_t)R.thinN * 4 * sizeof(float));
+        p->thinN = R.thinN;
+        if (R.thinN > 0) {
+            glUniform4fv(p->locThin, R.thinN, R.thin);
+        }
+        glUniform1i(p->locThinN, R.thinN);
+    }
     if (p->currentValid && memcmp(&p->current, u, sizeof(*u)) == 0) {
         return;
     }
@@ -1513,6 +1585,8 @@ int gfx_render_init(void) {
     glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(GfxVertex), (const void *)offsetof(GfxVertex, r));
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(GfxVertex), (const void *)offsetof(GfxVertex, s));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(GfxVertex), (const void *)offsetof(GfxVertex, snow));
     glBindVertexArray(0);
 
     glGenTextures(1, &R.white);

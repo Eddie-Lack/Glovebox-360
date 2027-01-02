@@ -107,6 +107,7 @@ typedef struct Settings {
     int soloLongSound;                 /* the sound plays about 200 ms late, as online, 0 or 1 (G10) */
     int consolePicture;                /* the console picture: no anti-aliasing, the N64's dither and VI filter (G12) */
     int updateCheck;                   /* g64coopdx: the start asks GitHub for a newer release (src/update), 0 or 1 */
+    int christmas;                     /* g64coopdx: every game that starts here has snow and ice (g64xmas.c), 0 or 1 */
     int stickOctagon;                  /* not saved: the stick reads in the N64's octagon now (stickgate.h) */
     /* The Developer window's debug tools (docs/menu.md). Only the two keys and the range are saved. */
     int pauseLogic;                    /* not saved: the game logic is paused */

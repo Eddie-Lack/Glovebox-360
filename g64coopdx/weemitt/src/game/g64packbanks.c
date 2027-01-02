@@ -31,6 +31,7 @@ PORT_C_BEGIN
 #include "bullet.h"
 #include "texture.h"
 #include "g64nonstop.h"
+#include "g64xmas.h"
 
 extern char message[];
 extern u32 portHeapInits;
@@ -38,6 +39,7 @@ extern s32 numCyclingTextures;
 extern PTR32(Texture) cyclingTextures[20];
 const char *TextureBankRange(u32 num, u32 *start, u32 *end);
 const char *ObjectBankRange(u32 num, u32 *start, u32 *end);
+u32 UpdateCRC(char *ptr);
 void LoadTextureBank(u32 num);
 void LoadObjectBank(u32 num);
 
@@ -80,8 +82,9 @@ static s32 numRetailTex, numRetailObj, retailFirst;
 /* The table on the game's heap. The records are copies of the slots the game's loaders filled. */
 /* The table holds more for Non-stop's super-wayroom: each world's texture bank, each world's first level's object
    bank and 6 copies of the way room's (G64LoadPackBanks). */
+/* The custom option CHRISTMAS adds the Prehistoric world's texture bank and its shared object bank (XmasBanks). */
 #define TABLE_TEX 6
-#define TABLE_OBJ 12
+#define TABLE_OBJ 13
 typedef struct G64BankTable {
     TextureBank tex[TABLE_TEX];
     ObjectBank obj[TABLE_OBJ];
@@ -444,9 +447,57 @@ static void NonStopBanks(void) {
     packBankLoading = 0;
 }
 
+/* ---- The custom option CHRISTMAS (g64xmas.h)
+
+   The game's snowflake, the snowball's texture and the snowball's pieces are in the Prehistoric world's texture bank
+   and in its shared object bank. A level of another world gets both in the table, after what the pack or Non-stop
+   put there. A bank that the table or the slots already hold isn't loaded again. */
+#define XMAS_OBJ_BANK 46
+static void XmasBanks(void) {
+    G64BankTable *t = LiveTable();
+    u32 flake = UpdateCRC((char *)"ai_snow.bmp");
+    u32 piece = UpdateCRC((char *)"snowbit.ndo");
+    s32 i, j, have;
+
+    packBankLoading = 1;
+    if (t == NULL) {
+        t = (G64BankTable *)JallocAlloc(sizeof(G64BankTable), 1, "G64Banks");
+        t->first = 0;
+        tableWord = PORT_P2W(t);
+        tableHeapInits = portHeapInits;
+    }
+    have = SlotTexture(flake) != NULL;
+    for (i = 0; i < t->numTex && !have; i++) {
+        have = SearchTextures(&t->tex[i], flake) != NULL;
+    }
+    if (!have && t->numTex < TABLE_TEX) {
+        LoadRetail(t, 0, PREHISTORIC_TEX_BANK);
+    }
+    for (have = 0, i = 0; i < t->numObj && !have; i++) {
+        for (j = 0; j < t->obj[i].count && !have; j++) {
+            have = t->obj[i].entries[j].crc == piece;
+        }
+    }
+    if (!have && t->numObj < TABLE_OBJ) {
+        LoadRetail(t, 1, XMAS_OBJ_BANK);
+    }
+    packBankLoading = 0;
+}
+
+static void LoadPackBanks(s32 num);
+
+void G64LoadPackBanks(s32 num) {
+    s32 xmas = G64XmasLoad(num);
+
+    LoadPackBanks(num);
+    if (xmas) {
+        XmasBanks();
+    }
+}
+
 /* The order: each retail texture bank, the pack's texture bank, each retail object bank, the pack's object bank. The
    texture banks come first: an object bank's load looks up its textures. */
-void G64LoadPackBanks(s32 num) {
+static void LoadPackBanks(s32 num) {
     JallocControl *jc = &jallocControl;
     G64BankTable *t = NULL;
     s32 own = g64PackTexSize != 0 && g64PackObjSize != 0;

@@ -121,6 +121,9 @@ int netplay_normal_ball(void);
 /* The host's option: a glove may take any free ball (1), or only its own (0, the default). A ball that is lost
  * kills its real owner either way. Call it before netplay_start; netplay_any_ball gives it after the start. */
 void netplay_set_any_ball(int on);
+/* SETTINGS' CHRISTMAS: with on not 0, every game this program hosts from now on has the custom option CHRISTMAS
+ * (weemitt's g64xmas.c), whatever its other custom options are. A joiner's game has the host's. */
+void netplay_set_christmas(int on);
 /* The custom options (weemitt's g64customdef.h: G64C_COUNT values, each clamped) for the next start from this
  * machine only: netplay_start as the host, or netplay_start_single. NULL takes them back. Any other start, and every
  * start after that one, has the defaults. */

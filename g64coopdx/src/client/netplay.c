@@ -281,7 +281,8 @@ int netplay_custom_may_change(void) { return ihost != NULL && !netplay_editor();
 /* The custom options that the Non-stop pack has an option of the same name for, as for the balls: the pack's counts, and
    the custom option does nothing. The CUSTOM page leaves them out too (g64custompage.h, custom_pack_has). */
 static unsigned char customByPack[G64C_COUNT];
-int netplay_custom_has(int i) { return i >= 0 && i < G64C_COUNT && !customByPack[i]; }
+/* CHRISTMAS is SETTINGS' toggle alone. */
+int netplay_custom_has(int i) { return i >= 0 && i < G64C_COUNT && i != G64C_CHRISTMAS && !customByPack[i]; }
 int netplay_custom_value(int i) {
     short now[G64C_COUNT];
     if (i < 0 || i >= G64C_COUNT)
@@ -436,6 +437,19 @@ void netplay_set_custom(const short *values) {
 static void custom_take(void) {
     customUse = customArm;
     customArm = 0;
+}
+
+/* SETTINGS' CHRISTMAS (netplay_set_christmas), and a start's custom options with it: the armed ones or the defaults. */
+static int christmas;
+void netplay_set_christmas(int on) { christmas = on != 0; }
+static const short *custom_with_christmas(const short *values) {
+    static short v[G64_SESSION_CUSTOM];
+    int i;
+    memset(v, 0, sizeof v);
+    for (i = 0; i < G64C_COUNT; i++)
+        v[i] = (short)(values ? g64_custom_clamp(i, values[i]) : g64CustomDefs[i].def);
+    v[G64C_CHRISTMAS] = (short)christmas;
+    return v;
 }
 
 void G64CustomSet(const short *values);
@@ -1786,7 +1800,7 @@ void netplay_lobby_update(void) {
 
 void netplay_lobby_custom(const short *values) {
     if (netplay_lobby_host())
-        g64_session_set_custom(session, values);
+        g64_session_set_custom(session, custom_with_christmas(values));
 }
 
 int netplay_lobby_custom_values(short *out) {
@@ -2336,7 +2350,7 @@ static int make_session(void) {
         /* The game's seed: any number, the same on every machine from the start on. */
         g64_session_set_seed(session, now_ms() * 2654435761u ^ (uint32_t)(size_t)&hostFlags);
         /* The host's custom options go with the start. A joiner's session takes the host's. */
-        g64_session_set_custom(session, chost && customUse ? customArmed : NULL);
+        g64_session_set_custom(session, chost ? custom_with_christmas(customUse ? customArmed : NULL) : NULL);
         /* A game hosted from the start screen waits for START NOW, also when its room is full. */
         if (chost)
             g64_session_hold_start(session, waitStart);

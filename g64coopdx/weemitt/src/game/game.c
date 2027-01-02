@@ -16,6 +16,7 @@ PORT_C_BEGIN
 #include "g64players.h"
 #include "g64ap.h"
 #include "g64nonstop.h"
+#include "g64xmas.h"
 #include "overlay.h"
 #include "jalloc.h"
 #include "save.h"
@@ -1629,6 +1630,8 @@ void StartNewLevel(s32 num) {
         StartWeather(2, 64, 5, 120, 80, 60, -8, -30, 7, -1);
         AddAmbientSfx(246, 70, 128);
     }
+    /* g64coopdx: the custom option CHRISTMAS (g64xmas.c). */
+    G64XmasWeather();
     saveSlot[currentSaveSlot].visited |= 1 << levelInfo[num].bit;
     FadeScreenIn();
     /* g64coopdx: Non-stop has no fade in: the level shows at once. */

@@ -261,6 +261,9 @@ typedef struct GfxVertex {
     float x, y, z, w;
     float r, g, b, a;
     float s, t;
+    /* g64coopdx: the custom option CHRISTMAS (G_NOOP 8 in gfx_dl.c): how much snow lies on the triangle (0 to 1),
+       1 on iced water, and the point's x and z in the world. All 0 without the option. */
+    float snow, ice, wx, wz;
 } GfxVertex;
 
 /* What a primitive is: it decides which state applies. */
@@ -309,6 +312,9 @@ void gfx_render_back(int on);
    instead: they come into the frame at once, below the waiting draws. */
 void gfx_render_outline(int on);
 void gfx_render_outline_end(void);
+/* g64coopdx: a thin section of the ice of the custom option CHRISTMAS, for this frame: its middle in the world and
+   its radius, negative when it is broken. The iced water's triangles (GfxVertex.ice) show it. */
+void gfx_render_thin(float x, float z, float r);
 void gfx_clear_color(const float rgba[4]);
 void gfx_clear_depth(void);
 

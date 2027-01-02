@@ -8,6 +8,7 @@ PORT_C_BEGIN
 #include "hand.h"
 #include "ball.h"
 #include "game.h"
+#include "g64xmas.h"
 #include "debug.h"
 #include "g64ap.h"
 #include "camera.h"
@@ -1146,6 +1147,9 @@ s32 CollideActorWithPlane(Actor *actor, CollFace *plane, Platform *platform) {
             continue;
         }
         AddOneScaledVector(&q, &pos, normal, dist);
+        if (G64XmasIceHole(plane, &q)) {
+            continue;
+        }
         u0 = (&q.x)[plane->axis[0]] - (&plane->edgeStart[0].x)[plane->axis[0]];
         v0 = (&q.x)[plane->axis[1]] - (&plane->edgeStart[0].x)[plane->axis[1]];
         alpha = -1.0f;
@@ -1351,6 +1355,7 @@ s32 CollideActorWithPlane(Actor *actor, CollFace *plane, Platform *platform) {
             break;
         }
         if (platform == NULL) {
+            G64XmasIceHit(actor, plane, &q);
             continue;
         }
         if (platform->flags & 0x100) {

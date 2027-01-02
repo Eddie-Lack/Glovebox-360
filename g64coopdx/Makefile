@@ -7,7 +7,7 @@ WEEMITT := $(MAKE) -C weemitt -j$(JOBS)
 
 PHONY_SOUND := sound sound-build studio-sound-build studio-sound
 .PHONY: $(PHONY_SOUND)
-.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz memfull-build memfull platgone-build platgone forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules botplay-build botplay calls-build calls custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
+.PHONY: test-relay client game windows headless savestates savestates-test rollback-game-build rollback-game twoplayers-build twoplayers levelstart-build levelstart meshguards-build meshguards bankwalk-build bankwalk packbanks-build packbanks scenery-build scenery models-build models levcheck-build levcheck rombanks-build rombanks bots-build bots swaps-build swaps levfuzz-build levfuzz memfull-build memfull platgone-build platgone christmas-build christmas forge-build forge forgesweep cheats-build cheats practice-build practice scale-build scale mods-build mods rules-build rules botplay-build botplay calls-build calls custom-build custom customwindow instances-build instances crossbuild-build crossbuild solosave console startscreen menu forgewindow cheatswindow lobbywindow pausewindow vrtest vrxr regress server test test-c test-windows fuzz $(FUZZ_TARGETS) image packtool packtool-windows hide-build hide apworld ap-build ap ap-deps ap-deps-windows ap-test ap-live
 
 # The online program for Linux: weemitt/build/studio64/weemitt-studio (needs SDL2). It's weemitt's studio at 64 bits
 # with g64coopdx's online mode: --host PORT --players N, or --join HOST[:PORT] (docs/playing-online.md). Its sound comes
@@ -491,6 +491,23 @@ swaps: swaps-build
 LEVFUZZ_COPIES ?= 40
 LEVFUZZ_SRC := tests/rom/levfuzz.c src/client/levcheck.c src/client/pack.c src/client/packzip.c $(MODELS_SRC) third_party/monocypher/monocypher.c \
     weemitt/src/port/statehash.c
+# The custom option CHRISTMAS: the ice on the water and its thin sections (tests/rom/christmas.c), with the ROM. Linux
+# and Windows must print the same.
+CHRISTMAS_SRC := tests/rom/christmas.c weemitt/src/port/statehash.c
+christmas-build: savestates
+	@mkdir -p build/tests
+	$(CC) -m64 -std=gnu99 -O2 -g -Wall -Wextra -Werror -no-pie -o build/tests/christmas $(CHRISTMAS_SRC) \
+	    $(ENGINE_LINUX) -lm -lrt -lpthread
+	$(MINGW64) -std=gnu99 -O2 -Wall -Wextra -Werror -static -Wl,--disable-dynamicbase -Wl,--disable-reloc-section \
+	    -o build/tests/christmas.exe $(CHRISTMAS_SRC) $(ENGINE_WINDOWS) -lm
+
+christmas: christmas-build
+	build/tests/christmas "$$GLOVER_ROM" > build/tests/christmas.out || { cat build/tests/christmas.out; exit 1; }
+	tail -1 build/tests/christmas.out
+	WINEDEBUG=-all WINEPREFIX=$(WINEPREFIX64) $(WINE64) build/tests/christmas.exe "$$GLOVER_ROM" | tr -d '\r' \
+	    > build/tests/christmas-windows.out
+	cmp build/tests/christmas.out build/tests/christmas-windows.out
+
 # A platform that is freed under a spike or a vent, and a full debris table (tests/rom/platgone.c), with the ROM. Linux
 # and Windows must print the same.
 PLATGONE_SRC := tests/rom/platgone.c weemitt/src/port/statehash.c
@@ -751,7 +768,7 @@ hide: hide-build
 	    > build/tests/hide-windows.out
 	cmp build/tests/hide.out build/tests/hide-windows.out
 
-# The Non-stop packs (packs-extra/non-stop, packs-extra/non-stop-straight, packs-extra/non-stop-christmas) with the real game and two players
+# The Non-stop packs (packs-extra/non-stop, packs-extra/non-stop-straight) with the real game and two players
 # (tests/rom/nonstop.c), on Linux and under Wine; the outputs must be equal (needs the ROM in GLOVER_ROM).
 .PHONY: nonstop-build nonstop
 NONSTOP_ROM_SRC := tests/rom/nonstop.c src/client/instances.c src/client/imsg.c src/client/cheats.c src/client/scale.c src/client/podpick.c \
@@ -1678,8 +1695,6 @@ test-c: build/tests/loopback build/tests/udp_test build/tests/session_test build
 	    || { cat build/tests/packopts_test.out; exit 1; }
 	tail -1 build/tests/packopts_test.out
 	cmp packs-extra/non-stop/script.lua packs-extra/non-stop-straight/script.lua
-	head -c $$(wc -c < packs-extra/non-stop/script.lua) packs-extra/non-stop-christmas/script.lua \
-	    | cmp - packs-extra/non-stop/script.lua
 	build/tests/pack_test build/tests/pack-linux tests/fixtures/cube.models.bin > build/tests/pack_test.out || { cat build/tests/pack_test.out; exit 1; }
 	tail -1 build/tests/pack_test.out
 	build/tests/seal_test > build/tests/seal_test.out || { cat build/tests/seal_test.out; exit 1; }
