@@ -84,6 +84,9 @@ void gfx_set_framebuffers(unsigned int cfb0, unsigned int cfb1);
    stretches the triangles over the frame. A list that a command calls keeps that command's side. */
 void gfx_hud_frame(unsigned int lo, unsigned int hi);
 void gfx_hud_side(unsigned int addr, int side);
+/* g64coopdx: a draw of another state between a frame's build and its drawing (a portrait's flyover) marks its own
+   sides in the same lists. gfx_hud_hold(1) keeps the frame's marks, and gfx_hud_hold(0) puts them back. */
+void gfx_hud_hold(int on);
 
 /* Added to every address the display lists hold: PORT_PTR_DELTA (ptr32.h). It is 0 on the normal builds, where
    the addresses are host pointers. */

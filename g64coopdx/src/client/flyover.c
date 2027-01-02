@@ -16,6 +16,8 @@ int port_game_draw_view(void *tasks, int max);
 void G64SetViewCameraAt(const float pos[3], const float target[3]);
 void G64MenuBackdropView(void);
 int G64LevelPoints(float (*pos)[3], int max);
+/* weemitt's renderer (src/gfx/gfx.h). */
+void gfx_hud_hold(int on);
 
 #define TASKS 16
 /* The camera's distance from a place as it arrives and as it leaves, its height over it, how far it turns round it
@@ -192,6 +194,7 @@ int g64_flyover_render(g64_flyover *f, const int *levels, int n, double seconds,
     if (!f || n <= 0)
         return 0;
     engine_save(f->e, f->back);
+    gfx_hud_hold(1);
     for (j = 0; j < n; j++) {
         fly_state *s = NULL;
         float eye[3], look[3];
@@ -219,6 +222,7 @@ int g64_flyover_render(g64_flyover *f, const int *levels, int n, double seconds,
         }
     }
     engine_load(f->e, f->back);
+    gfx_hud_hold(0);
     return drawn;
 }
 
